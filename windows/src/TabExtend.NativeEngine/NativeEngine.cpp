@@ -58,6 +58,18 @@ extern "C"
             config->BitrateBps > 0 ? config->BitrateBps : 12'000'000,
             config->Codec == TeCodec::Hevc,
             config->PreferHardware != 0);
+        if (FAILED(hr) && config->PreferHardware != 0)
+        {
+            // Fall back to software Media Foundation encoder if GPU MFT rejects session config.
+            hr = session->Encoder.Initialize(
+                session->Capturer.GetDevice(),
+                session->Capturer.GetOutputWidth(),
+                session->Capturer.GetOutputHeight(),
+                config->TargetFps > 0 ? config->TargetFps : 60,
+                config->BitrateBps > 0 ? config->BitrateBps : 12'000'000,
+                config->Codec == TeCodec::Hevc,
+                false);
+        }
         if (FAILED(hr))
             return nullptr;
 

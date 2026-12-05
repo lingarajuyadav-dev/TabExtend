@@ -31,6 +31,8 @@
     <ClCompile>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <WarningLevel>Level3</WarningLevel>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreaded</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebug</RuntimeLibrary>
       <AdditionalIncludeDirectories>$(WdkNuGetRoot)\Include\wdf\umdf\2.27;$(WdkNuGetRoot)\Include\10.0.26100.0\um\iddcx\1.4;$(WdkNuGetRoot)\Include\10.0.26100.0\um;$(WdkNuGetRoot)\Include\10.0.26100.0\shared;$(WdkNuGetRoot)\Include\10.0.26100.0\km;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>UMDF_USING_NTSTATUS;UMDF_VERSION_MAJOR=2;UMDF_VERSION_MINOR=27;IDDCX_VERSION_MAJOR=1;IDDCX_VERSION_MINOR=4;_WIN32_WINNT=0x0A00;WINVER=0x0A00;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>

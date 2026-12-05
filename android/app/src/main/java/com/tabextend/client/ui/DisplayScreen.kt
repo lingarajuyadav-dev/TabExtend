@@ -124,6 +124,14 @@ fun DisplayScreen(
                     OutlinedButton(onClick = onDisconnect) { Text("Cancel") }
                 }
             }
+            is SessionState.Error -> {
+                CenterOverlayCard(
+                    "Connection / Stream Error\n\n${sessionState.message}\n\n" +
+                        "Retrying automatically if enabled..."
+                ) {
+                    OutlinedButton(onClick = onDisconnect) { Text("Back to Hosts") }
+                }
+            }
             else -> {}
         }
 

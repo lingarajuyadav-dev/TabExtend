@@ -6,9 +6,6 @@
 #include <IddCx.h>
 #include <d3d11_4.h>
 #include <dxgi1_5.h>
-#include <memory>
-#include <mutex>
-#include <vector>
 
 namespace TabExtend::Idd
 {
@@ -42,16 +39,18 @@ namespace TabExtend::Idd
         void Stop();
     };
 
+    // POD structs for WDF object context (WDF zero-initializes contexts without calling C++ constructors).
     struct IndirectDeviceContext
     {
-        WDFDEVICE WdfDevice{ nullptr };
-        IDDCX_ADAPTER Adapter{ nullptr };
-        IDDCX_MONITOR Monitor{ nullptr };
-        LUID AdapterLuid{};
-        DisplayModeRequest ActiveMode{ 1920, 1200, 60 };
-        bool MonitorPluggedIn{ false };
-        std::mutex Lock;
+        WDFDEVICE WdfDevice;
+        IDDCX_ADAPTER Adapter;
+        IDDCX_MONITOR Monitor;
+        LUID AdapterLuid;
+        DisplayModeRequest ActiveMode;
+        bool MonitorPluggedIn;
+        SRWLOCK Lock;
 
+        void Init(WDFDEVICE device);
         NTSTATUS EnsureMonitorPlugged(const DisplayModeRequest& mode);
         NTSTATUS UnplugMonitor();
         NTSTATUS UpdateMonitorModes(const DisplayModeRequest& mode);
@@ -59,8 +58,8 @@ namespace TabExtend::Idd
 
     struct IndirectMonitorContext
     {
-        IndirectDeviceContext* DeviceContext{ nullptr };
-        std::unique_ptr<SwapChainProcessor> Processor;
+        IndirectDeviceContext* DeviceContext;
+        SwapChainProcessor* Processor;
     };
 }
 

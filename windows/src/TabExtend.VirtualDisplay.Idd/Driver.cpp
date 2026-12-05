@@ -1,6 +1,7 @@
 #include "Driver.h"
 #include "EdidBuilder.h"
 #include <avrt.h>
+#include <vector>
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -198,14 +199,27 @@ void SwapChainProcessor::Stop()
     AvailableBufferEvent = nullptr;
 }
 
+void IndirectDeviceContext::Init(WDFDEVICE device)
+{
+    WdfDevice = device;
+    Adapter = nullptr;
+    Monitor = nullptr;
+    AdapterLuid = {};
+    ActiveMode = { 1920, 1200, 60 };
+    MonitorPluggedIn = false;
+    InitializeSRWLock(&Lock);
+}
+
 NTSTATUS IndirectDeviceContext::EnsureMonitorPlugged(const DisplayModeRequest& mode)
 {
-    std::lock_guard<std::mutex> guard(Lock);
+    AcquireSRWLockExclusive(&Lock);
     ActiveMode = mode;
 
     if (MonitorPluggedIn && Monitor != nullptr)
     {
-        return UpdateMonitorModes(mode);
+        NTSTATUS upd = UpdateMonitorModes(mode);
+        ReleaseSRWLockExclusive(&Lock);
+        return upd;
     }
 
     auto edid = BuildEdid(mode.Width, mode.Height, mode.RefreshHz);
@@ -222,6 +236,15 @@ NTSTATUS IndirectDeviceContext::EnsureMonitorPlugged(const DisplayModeRequest& m
 
     WDF_OBJECT_ATTRIBUTES attr;
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attr, TabExtendIndirectMonitorContext);
+    attr.EvtCleanupCallback = [](WDFOBJECT obj)
+    {
+        auto* ctx = GetIndirectMonitorContext(obj);
+        if (ctx && ctx->Processor)
+        {
+            delete ctx->Processor;
+            ctx->Processor = nullptr;
+        }
+    };
 
     IDARG_IN_MONITORCREATE monCreate{};
     monCreate.ObjectAttributes = &attr;
@@ -230,12 +253,15 @@ NTSTATUS IndirectDeviceContext::EnsureMonitorPlugged(const DisplayModeRequest& m
     IDARG_OUT_MONITORCREATE monOut{};
     NTSTATUS status = IddCxMonitorCreate(Adapter, &monCreate, &monOut);
     if (!NT_SUCCESS(status))
+    {
+        ReleaseSRWLockExclusive(&Lock);
         return status;
+    }
 
     Monitor = monOut.MonitorObject;
     auto* monCtx = GetIndirectMonitorContext(Monitor);
     monCtx->DeviceContext = this;
-    monCtx->Processor = std::make_unique<SwapChainProcessor>();
+    monCtx->Processor = new SwapChainProcessor();
 
     IDARG_OUT_MONITORARRIVAL arrivalOut{};
     status = IddCxMonitorArrival(Monitor, &arrivalOut);
@@ -243,18 +269,23 @@ NTSTATUS IndirectDeviceContext::EnsureMonitorPlugged(const DisplayModeRequest& m
     {
         MonitorPluggedIn = true;
     }
+    ReleaseSRWLockExclusive(&Lock);
     return status;
 }
 
 NTSTATUS IndirectDeviceContext::UnplugMonitor()
 {
-    std::lock_guard<std::mutex> guard(Lock);
+    AcquireSRWLockExclusive(&Lock);
     if (!MonitorPluggedIn || Monitor == nullptr)
+    {
+        ReleaseSRWLockExclusive(&Lock);
         return STATUS_SUCCESS;
+    }
 
     NTSTATUS status = IddCxMonitorDeparture(Monitor);
     Monitor = nullptr;
     MonitorPluggedIn = false;
+    ReleaseSRWLockExclusive(&Lock);
     return status;
 }
 
@@ -460,7 +491,7 @@ extern "C"
             return status;
 
         auto* devCtx = GetIndirectDeviceContext(device);
-        devCtx->WdfDevice = device;
+        devCtx->Init(device);
 
         status = IddCxDeviceInitialize(device);
         if (!NT_SUCCESS(status))

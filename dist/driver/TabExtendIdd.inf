@@ -20,47 +20,46 @@ TabExtend.VirtualDisplay.Idd.dll = 1
 1 = %DiskName%
 
 [DestinationDirs]
-UMDriverCopy = 12,UMDF ; %SystemRoot%\System32\drivers\UMDF
+UMDriverCopy = 13
 
 [TabExtendIdd_Install.NTamd64]
 CopyFiles = UMDriverCopy
-Include   = iddcx.inf
-Needs     = IDDCX_Driver.NT
+Include   = wudfrd.inf
+Needs     = WUDFRD.NT
 
 [TabExtendIdd_Install.NTamd64.Services]
-Include   = iddcx.inf
-Needs     = IDDCX_Driver.NT.Services
-AddService = WUDFRd,0x000001fa,WUDFRD_ServiceInstall
+Include   = wudfrd.inf
+Needs     = WUDFRD.NT.Services
 
 [TabExtendIdd_Install.NTamd64.HW]
-AddReg = TabExtendIdd_Device_AddReg
+AddReg  = TabExtendIdd_Device_AddReg
+Include = wudfrd.inf
+Needs   = WUDFRD.NT.HW
 
 [TabExtendIdd_Device_AddReg]
 HKR,,"UpperFilters",0x00010008,"IndirectKmd"
-HKR,"WUDF","DeviceGroupId",0x00000000,"TabExtendDisplayGroup"
+HKR,,"Security",,"D:P(A;;GA;;;WD)"
 
 [TabExtendIdd_Install.NTamd64.Wdf]
-UmdfService      = TabExtendVirtualDisplay,TabExtendIdd_WdfInstall
-UmdfServiceOrder = TabExtendVirtualDisplay
+UmdfService                = TabExtendVirtualDisplay,TabExtendIdd_WdfInstall
+UmdfServiceOrder           = TabExtendVirtualDisplay
 UmdfKernelModeClientPolicy = AllowKernelModeClients
+UmdfHostProcessSharing     = ProcessSharingDisabled
+UmdfImpersonationLevel     = Identification
 
 [TabExtendIdd_WdfInstall]
 UmdfLibraryVersion = 2.27.0
-ServiceBinary      = %12%\UMDF\TabExtend.VirtualDisplay.Idd.dll
+ServiceBinary      = %13%\TabExtend.VirtualDisplay.Idd.dll
 UmdfExtensions     = IddCx0104
+AddReg             = TabExtendIdd_WdfAddReg
 
-[WUDFRD_ServiceInstall]
-DisplayName   = %WudfRdDisplayName%
-ServiceType   = 1
-StartType     = 3
-ErrorControl  = 1
-ServiceBinary = %12%\WUDFRd.sys
+[TabExtendIdd_WdfAddReg]
+HKR,"WUDF","DeviceGroupId",0x00000000,"TabExtendDisplayGroup"
 
 [UMDriverCopy]
-TabExtend.VirtualDisplay.Idd.dll
+TabExtend.VirtualDisplay.Idd.dll,,,0x100
 
 [Strings]
-ManufacturerName  = "TabExtend Project"
-DeviceName        = "TabExtend Virtual Display Adapter (Galaxy Tab S7+)"
-DiskName          = "TabExtend Virtual Display Installation Disk"
-WudfRdDisplayName = "Windows Driver Foundation - User-mode Driver Framework Reflector"
+ManufacturerName = "TabExtend Project"
+DeviceName       = "TabExtend Virtual Display Adapter (Galaxy Tab S7+)"
+DiskName         = "TabExtend Virtual Display Installation Disk"
