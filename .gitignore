@@ -1,0 +1,23 @@
+# Windows / .NET / Visual Studio build intermediates
+**/bin/
+**/obj/
+**/x64/
+**/TabExten.*/
+**/.vs/
+*.user
+*.suo
+*.pdb
+*.exp
+*.lib
+*.tlog
+*.log
+*.lastbuildstate
+*.tmp
+windows/.nuget_appdata/
+
+# Android / Gradle intermediates (keep gradlew + proguard-rules + sources)
+android/.gradle/
+android/local.properties
+android/app/build/
+android/.idea/
+*.iml

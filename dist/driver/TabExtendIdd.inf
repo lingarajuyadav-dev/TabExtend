@@ -1,0 +1,66 @@
+[Version]
+Signature   = "$Windows NT$"
+Class       = Display
+ClassGuid   = {4d36e968-e325-11ce-bfc1-08002be10318}
+Provider    = %ManufacturerName%
+CatalogFile = TabExtendIdd.cat
+DriverVer   = 12/05/2026,1.0.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTamd64
+
+[Standard.NTamd64]
+%DeviceName% = TabExtendIdd_Install, Root\TabExtendVirtualDisplay
+
+[SourceDisksFiles]
+TabExtend.VirtualDisplay.Idd.dll = 1
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[DestinationDirs]
+UMDriverCopy = 12,UMDF ; %SystemRoot%\System32\drivers\UMDF
+
+[TabExtendIdd_Install.NTamd64]
+CopyFiles = UMDriverCopy
+Include   = iddcx.inf
+Needs     = IDDCX_Driver.NT
+
+[TabExtendIdd_Install.NTamd64.Services]
+Include   = iddcx.inf
+Needs     = IDDCX_Driver.NT.Services
+AddService = WUDFRd,0x000001fa,WUDFRD_ServiceInstall
+
+[TabExtendIdd_Install.NTamd64.HW]
+AddReg = TabExtendIdd_Device_AddReg
+
+[TabExtendIdd_Device_AddReg]
+HKR,,"UpperFilters",0x00010008,"IndirectKmd"
+HKR,"WUDF","DeviceGroupId",0x00000000,"TabExtendDisplayGroup"
+
+[TabExtendIdd_Install.NTamd64.Wdf]
+UmdfService      = TabExtendVirtualDisplay,TabExtendIdd_WdfInstall
+UmdfServiceOrder = TabExtendVirtualDisplay
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+
+[TabExtendIdd_WdfInstall]
+UmdfLibraryVersion = 2.27.0
+ServiceBinary      = %12%\UMDF\TabExtend.VirtualDisplay.Idd.dll
+UmdfExtensions     = IddCx0104
+
+[WUDFRD_ServiceInstall]
+DisplayName   = %WudfRdDisplayName%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\WUDFRd.sys
+
+[UMDriverCopy]
+TabExtend.VirtualDisplay.Idd.dll
+
+[Strings]
+ManufacturerName  = "TabExtend Project"
+DeviceName        = "TabExtend Virtual Display Adapter (Galaxy Tab S7+)"
+DiskName          = "TabExtend Virtual Display Installation Disk"
+WudfRdDisplayName = "Windows Driver Foundation - User-mode Driver Framework Reflector"

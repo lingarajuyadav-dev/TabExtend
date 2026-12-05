@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>TabExtend.Host.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TabExtend.Protocol\TabExtend.Protocol.csproj" />
+    <ProjectReference Include="..\TabExtend.Host.Core\TabExtend.Host.Core.csproj" />
+  </ItemGroup>
+</Project>

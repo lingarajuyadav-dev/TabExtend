@@ -1,0 +1,3 @@
+LIBRARY "TabExtend.VirtualDisplay.Idd.dll"
+EXPORTS
+    DriverEntry PRIVATE
