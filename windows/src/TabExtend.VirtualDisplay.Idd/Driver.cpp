@@ -314,7 +314,7 @@ NTSTATUS IndirectDeviceContext::UpdateMonitorModes(const DisplayModeRequest& mod
 extern "C"
 {
     EVT_WDF_DRIVER_DEVICE_ADD TabExtendDeviceAdd;
-    EVT_WDF_IO_QUEUE_IO_DEVICE_CONTROL TabExtendIoDeviceControl;
+    EVT_IDD_CX_DEVICE_IO_CONTROL TabExtendIoDeviceControl;
 
     NTSTATUS TabExtendAdapterInitFinished(IDDCX_ADAPTER, const IDARG_IN_ADAPTER_INIT_FINISHED*)
     {
@@ -407,14 +407,14 @@ extern "C"
     }
 
     VOID TabExtendIoDeviceControl(
-        WDFQUEUE Queue,
+        WDFDEVICE Device,
         WDFREQUEST Request,
         size_t OutputBufferLength,
         size_t InputBufferLength,
         ULONG IoControlCode)
     {
         UNREFERENCED_PARAMETER(OutputBufferLength);
-        auto* devCtx = GetIndirectDeviceContext(WdfIoQueueGetDevice(Queue));
+        auto* devCtx = GetIndirectDeviceContext(Device);
         NTSTATUS status = STATUS_INVALID_DEVICE_REQUEST;
 
         if (IoControlCode == IOCTL_TABEXTEND_PLUG_MONITOR || IoControlCode == IOCTL_TABEXTEND_SET_MODE)
@@ -447,18 +447,33 @@ extern "C"
         pnpCallbacks.EvtDeviceD0Entry = [](WDFDEVICE Device, WDF_POWER_DEVICE_STATE) -> NTSTATUS
         {
             auto* devCtx = GetIndirectDeviceContext(Device);
-            IDARG_IN_ADAPTER_INIT adapterInit{};
-            adapterInit.WdfDevice = Device;
-            adapterInit.pCaps = nullptr;
+            IDDCX_ENDPOINT_VERSION hwVer{};
+            hwVer.Size = sizeof(hwVer);
+            hwVer.MajorVer = 1;
+            hwVer.MinorVer = 0;
+            hwVer.Build = 2;
+
+            IDDCX_ENDPOINT_VERSION fwVer{};
+            fwVer.Size = sizeof(fwVer);
+            fwVer.MajorVer = 1;
+            fwVer.MinorVer = 0;
+            fwVer.Build = 2;
+
             IDDCX_ADAPTER_CAPS caps{};
             caps.Size = sizeof(caps);
             caps.MaxMonitorsSupported = 1;
+            caps.MaxDisplayPipelineRate = 3000000000ULL;
             caps.EndPointDiagnostics.Size = sizeof(caps.EndPointDiagnostics);
             caps.EndPointDiagnostics.GammaSupport = IDDCX_FEATURE_IMPLEMENTATION_NONE;
             caps.EndPointDiagnostics.TransmissionType = IDDCX_TRANSMISSION_TYPE_WIRELESS_WIFI_OTHER;
             caps.EndPointDiagnostics.pEndPointFriendlyName = L"TabExtend Virtual Display";
             caps.EndPointDiagnostics.pEndPointManufacturerName = L"TabExtend";
             caps.EndPointDiagnostics.pEndPointModelName = L"Galaxy Tab S7+ Virtual Monitor";
+            caps.EndPointDiagnostics.pHardwareVersion = &hwVer;
+            caps.EndPointDiagnostics.pFirmwareVersion = &fwVer;
+
+            IDARG_IN_ADAPTER_INIT adapterInit{};
+            adapterInit.WdfDevice = Device;
             adapterInit.pCaps = &caps;
 
             IDARG_OUT_ADAPTER_INIT adapterOut{};
@@ -471,6 +486,7 @@ extern "C"
 
         IDD_CX_CLIENT_CONFIG iddConfig;
         IDD_CX_CLIENT_CONFIG_INIT(&iddConfig);
+        iddConfig.EvtIddCxDeviceIoControl = TabExtendIoDeviceControl;
         iddConfig.EvtIddCxAdapterInitFinished = TabExtendAdapterInitFinished;
         iddConfig.EvtIddCxAdapterCommitModes = TabExtendAdapterCommitModes;
         iddConfig.EvtIddCxParseMonitorDescription = TabExtendParseMonitorDescription;
@@ -497,15 +513,8 @@ extern "C"
         if (!NT_SUCCESS(status))
             return status;
 
-        // Expose custom IOCTL interface for TabExtend Host App control.
-        status = WdfDeviceCreateDeviceInterface(device, &GUID_DEVINTERFACE_TABEXTEND_IDD, nullptr);
-        if (!NT_SUCCESS(status))
-            return status;
-
-        WDF_IO_QUEUE_CONFIG queueConfig;
-        WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queueConfig, WdfIoQueueDispatchSequential);
-        queueConfig.EvtIoDeviceControl = TabExtendIoDeviceControl;
-        return WdfIoQueueCreate(device, &queueConfig, WDF_NO_OBJECT_ATTRIBUTES, nullptr);
+        // Expose custom IOCTL interface for TabExtend Host App control (handled via EvtIddCxDeviceIoControl).
+        return WdfDeviceCreateDeviceInterface(device, &GUID_DEVINTERFACE_TABEXTEND_IDD, nullptr);
     }
 
     NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)

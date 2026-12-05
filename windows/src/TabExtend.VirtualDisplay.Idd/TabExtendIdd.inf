@@ -4,7 +4,7 @@ Class       = Display
 ClassGuid   = {4d36e968-e325-11ce-bfc1-08002be10318}
 Provider    = %ManufacturerName%
 CatalogFile = TabExtendIdd.cat
-DriverVer   = 12/05/2026,1.0.0.1
+DriverVer   = 12/05/2026,1.0.0.2
 PnpLockdown = 1
 
 [Manufacturer]
