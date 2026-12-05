@@ -1,6 +1,10 @@
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using TabExtend.Host.Core.Display;
 using TabExtend.Host.Core.Native;
+using TabExtend.Host.Core.Networking;
 using TabExtend.Host.Core.Security;
 using TabExtend.Host.Core.Streaming;
 using TabExtend.Host.Core.SystemServices;
@@ -83,6 +87,74 @@ public sealed class Phase2To7EngineTests
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "TabExtend.NativeEngine.dll")))
         {
             Assert.True(report.NativeEngineDllLoaded);
+        }
+    }
+
+    [Fact]
+    public async Task HostServer_WithStreamCoordinator_StreamsLiveH264FramesOverUsbTcp()
+    {
+        if (!NativeEngineInterop.IsNativeDllAvailable())
+            return;
+
+        string tempDir = Path.Combine(Path.GetTempPath(), "TabExtendStreamTest_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var identity = new HostIdentity(tempDir);
+            var certMgr = new CertificateManager(tempDir);
+            using var cert = certMgr.GetOrCreateCertificate(identity.HostName);
+            var store = new TrustedDeviceStore(tempDir);
+
+            await using var coordinator = new StreamCoordinator();
+            await using var server = new HostServer(
+                identity, cert, store, new AutoApprovePairingApprover(), coordinator, controlPort: 0);
+            server.Start();
+
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(IPAddress.Loopback, server.BoundControlPort);
+            await using var ssl = new SslStream(tcp.GetStream(), false, (_, _, _, _) => true);
+            await ssl.AuthenticateAsClientAsync("localhost");
+
+            await ControlFraming.WriteJsonAsync(ssl, ControlMessageType.ClientHello, new ClientHelloMessage(
+                1, "tab-e2e", "Galaxy Tab S7+", "SM-T970", 2800, 1752, true, true, TransportMode.UsbAdbTcp, null));
+            _ = await ControlFraming.ReadFrameAsync(ssl); // ServerHello
+
+            await ControlFraming.WriteJsonAsync(ssl, ControlMessageType.PairRequest, new PairRequestMessage("tab-e2e", "Galaxy Tab S7+", "SM-T970"));
+            _ = await ControlFraming.ReadFrameAsync(ssl); // PairCodePrompt
+            _ = await ControlFraming.ReadFrameAsync(ssl); // PairApprove
+
+            await ControlFraming.WriteJsonAsync(ssl, ControlMessageType.StreamStart, new StreamStartRequest(
+                1920, 1200, 60, VideoCodecType.H264, 12_000_000, true, TransportMode.UsbAdbTcp, 0));
+
+            var ackFrame = await ControlFraming.ReadFrameAsync(ssl);
+            Assert.NotNull(ackFrame);
+            Assert.Equal(ControlMessageType.StreamAck, ackFrame!.Type);
+            var ack = ControlFraming.DeserializeJson<StreamAckMessage>(ackFrame.Payload);
+            Assert.True(ack.Accepted, ack.ErrorMessage);
+
+            int videoFramesReceived = 0;
+            bool sawKeyframe = false;
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (videoFramesReceived < 3 && !cts.IsCancellationRequested)
+            {
+                var frame = await ControlFraming.ReadFrameAsync(ssl, cts.Token);
+                if (frame?.Type == ControlMessageType.VideoStreamFrame)
+                {
+                    Assert.True(VideoPacketHeader.TryRead(frame.Payload, out var hdr));
+                    if ((hdr.Flags & VideoPacketFlags.Keyframe) != 0)
+                        sawKeyframe = true;
+                    videoFramesReceived++;
+                }
+            }
+
+            Assert.True(videoFramesReceived >= 2);
+            Assert.True(sawKeyframe);
+
+            await ControlFraming.WriteJsonAsync(ssl, ControlMessageType.StreamStop, new { });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
         }
     }
 }
