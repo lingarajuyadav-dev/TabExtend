@@ -56,6 +56,7 @@ namespace
         mode.Size = sizeof(mode);
         mode.Origin = IDDCX_MONITOR_MODE_ORIGIN_DRIVER;
         FillDisplayConfigMode(mode.MonitorVideoSignalInfo, width, height, hz);
+        mode.MonitorVideoSignalInfo.AdditionalSignalInfo.vSyncFreqDivider = 0;
         return mode;
     }
 
@@ -64,6 +65,8 @@ namespace
         IDDCX_TARGET_MODE mode{};
         mode.Size = sizeof(mode);
         FillDisplayConfigMode(mode.TargetVideoSignalInfo.targetVideoSignalInfo, width, height, hz);
+        mode.TargetVideoSignalInfo.targetVideoSignalInfo.AdditionalSignalInfo.vSyncFreqDivider = 1;
+        mode.RequiredBandwidth = mode.TargetVideoSignalInfo.targetVideoSignalInfo.pixelRate;
         return mode;
     }
 
@@ -222,16 +225,14 @@ NTSTATUS IndirectDeviceContext::EnsureMonitorPlugged(const DisplayModeRequest& m
         return upd;
     }
 
-    auto edid = BuildEdid(mode.Width, mode.Height, mode.RefreshHz);
-
     IDDCX_MONITOR_INFO monInfo{};
     monInfo.Size = sizeof(monInfo);
-    monInfo.MonitorType = DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EXTERNAL;
+    monInfo.MonitorType = DISPLAYCONFIG_OUTPUT_TECHNOLOGY_HDMI;
     monInfo.ConnectorIndex = 0;
     monInfo.MonitorDescription.Size = sizeof(monInfo.MonitorDescription);
     monInfo.MonitorDescription.Type = IDDCX_MONITOR_DESCRIPTION_TYPE_EDID;
-    monInfo.MonitorDescription.DataSize = static_cast<UINT>(edid.size());
-    monInfo.MonitorDescription.pData = edid.data();
+    monInfo.MonitorDescription.DataSize = 0;
+    monInfo.MonitorDescription.pData = nullptr;
     CoCreateGuid(&monInfo.MonitorContainerId);
 
     WDF_OBJECT_ATTRIBUTES attr;
@@ -352,17 +353,30 @@ extern "C"
         auto* monCtx = GetIndirectMonitorContext(MonitorObject);
         const auto active = monCtx->DeviceContext->ActiveMode;
 
-        pOutArgs->DefaultMonitorModeBufferOutputCount = static_cast<UINT>(std::size(kStandardModes) + 1);
+        std::vector<IDDCX_MONITOR_MODE> modes;
+        modes.push_back(CreateMonitorMode(active.Width, active.Height, active.RefreshHz));
+        for (const auto& m : kStandardModes)
+        {
+            if (m.Width != active.Width || m.Height != active.Height || m.RefreshHz != active.RefreshHz)
+                modes.push_back(CreateMonitorMode(m.Width, m.Height, m.RefreshHz));
+        }
+
+        pOutArgs->DefaultMonitorModeBufferOutputCount = static_cast<UINT>(modes.size());
         if (pInArgs->DefaultMonitorModeBufferInputCount < pOutArgs->DefaultMonitorModeBufferOutputCount)
             return pInArgs->DefaultMonitorModeBufferInputCount == 0 ? STATUS_SUCCESS : STATUS_BUFFER_TOO_SMALL;
 
-        pInArgs->pDefaultMonitorModes[0] = CreateMonitorMode(active.Width, active.Height, active.RefreshHz);
-        for (size_t i = 0; i < std::size(kStandardModes); ++i)
-        {
-            pInArgs->pDefaultMonitorModes[i + 1] = CreateMonitorMode(
-                kStandardModes[i].Width, kStandardModes[i].Height, kStandardModes[i].RefreshHz);
-        }
+        for (size_t i = 0; i < modes.size(); ++i)
+            pInArgs->pDefaultMonitorModes[i] = modes[i];
         pOutArgs->PreferredMonitorModeIdx = 0;
+        return STATUS_SUCCESS;
+    }
+
+    NTSTATUS TabExtendMonitorGetPhysicalSize(
+        IDDCX_MONITOR,
+        IDARG_OUT_MONITORGETPHYSICALSIZE* pOutArgs)
+    {
+        pOutArgs->PhysicalWidth = 267;
+        pOutArgs->PhysicalHeight = 167;
         return STATUS_SUCCESS;
     }
 
@@ -374,16 +388,20 @@ extern "C"
         auto* monCtx = GetIndirectMonitorContext(MonitorObject);
         const auto active = monCtx->DeviceContext->ActiveMode;
 
-        pOutArgs->TargetModeBufferOutputCount = static_cast<UINT>(std::size(kStandardModes) + 1);
+        std::vector<IDDCX_TARGET_MODE> targets;
+        targets.push_back(CreateTargetMode(active.Width, active.Height, active.RefreshHz));
+        for (const auto& m : kStandardModes)
+        {
+            if (m.Width != active.Width || m.Height != active.Height || m.RefreshHz != active.RefreshHz)
+                targets.push_back(CreateTargetMode(m.Width, m.Height, m.RefreshHz));
+        }
+
+        pOutArgs->TargetModeBufferOutputCount = static_cast<UINT>(targets.size());
         if (pInArgs->TargetModeBufferInputCount < pOutArgs->TargetModeBufferOutputCount)
             return pInArgs->TargetModeBufferInputCount == 0 ? STATUS_SUCCESS : STATUS_BUFFER_TOO_SMALL;
 
-        pInArgs->pTargetModes[0] = CreateTargetMode(active.Width, active.Height, active.RefreshHz);
-        for (size_t i = 0; i < std::size(kStandardModes); ++i)
-        {
-            pInArgs->pTargetModes[i + 1] = CreateTargetMode(
-                kStandardModes[i].Width, kStandardModes[i].Height, kStandardModes[i].RefreshHz);
-        }
+        for (size_t i = 0; i < targets.size(); ++i)
+            pInArgs->pTargetModes[i] = targets[i];
         return STATUS_SUCCESS;
     }
 
@@ -494,6 +512,7 @@ extern "C"
         iddConfig.EvtIddCxMonitorQueryTargetModes = TabExtendMonitorQueryTargetModes;
         iddConfig.EvtIddCxMonitorAssignSwapChain = TabExtendMonitorAssignSwapChain;
         iddConfig.EvtIddCxMonitorUnassignSwapChain = TabExtendMonitorUnassignSwapChain;
+        iddConfig.EvtIddCxMonitorGetPhysicalSize = TabExtendMonitorGetPhysicalSize;
 
         NTSTATUS status = IddCxDeviceInitConfig(DeviceInit, &iddConfig);
         if (!NT_SUCCESS(status))
